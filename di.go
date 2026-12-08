@@ -324,6 +324,16 @@ func MustInvoke[T any](i Injector) T {
 	return must1(Invoke[T](i))
 }
 
+// AsGetter returns a function that invokes the service against i when called,
+// without instantiating it when the getter is created. Like MustInvoke, the
+// returned function panics if the service cannot be retrieved or instantiated.
+// Consumers can accept a plain func() T without depending on Injector.
+func AsGetter[T any](i Injector) func() T {
+	return func() T {
+		return MustInvoke[T](i)
+	}
+}
+
 // MustInvokeNamed retrieves and instantiates a named service from the DI container.
 // If the service cannot be retrieved or instantiated, it panics.
 //
