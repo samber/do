@@ -289,6 +289,27 @@ func ExampleMustInvoke() {
 	// Output: test-service
 }
 
+func ExampleAsGetter() {
+	type service struct{ Name string }
+
+	injector := New()
+	Provide(injector, func(Injector) (*service, error) {
+		fmt.Println("creating service")
+		return &service{Name: "users"}, nil
+	})
+
+	getService := AsGetter[*service](injector)
+	fmt.Println("getter ready")
+	fmt.Println(getService().Name)
+	fmt.Println(getService().Name)
+
+	// Output:
+	// getter ready
+	// creating service
+	// users
+	// users
+}
+
 func ExampleMustInvokeNamed() {
 	type exampleService struct {
 		Name string
