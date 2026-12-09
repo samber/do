@@ -373,11 +373,31 @@ func (s *Scope) ShutdownWithContext(ctx context.Context) *ShutdownReport {
 	rep1 := s.shutdownChildrenInParallel(ctx)
 	rep2 := s.shutdownServicesInParallel(ctx)
 	s.logf("shut down services")
+	s.detachFromParent()
 
 	report := mergeShutdownReports(rep1, rep2)
 	report.ShutdownTime = time.Since(start)
 	report.Succeed = len(report.Errors) == 0
 	return report
+}
+
+// detachFromParent removes s from its parent's child map once s has been shut down, so a shut-down
+// child no longer stays referenced by its parent. The entry is only removed when it still points at
+// s: a sibling created later under the same name must not be removed by a stale shutdown.
+//
+// When the parent is itself shutting down, its shutdownChildrenInParallel has already cleared the
+// map and released the lock before shutting children down, so this lock never nests.
+func (s *Scope) detachFromParent() {
+	parent := s.parentScope
+	if parent == nil {
+		return
+	}
+
+	parent.mu.Lock()
+	defer parent.mu.Unlock()
+	if parent.childScopes[s.name] == s {
+		delete(parent.childScopes, s.name)
+	}
 }
 
 // shutdownChildrenInParallel runs a parallel shutdown of children scopes.
