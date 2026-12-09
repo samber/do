@@ -339,6 +339,27 @@ func MustInvokeNamed[T any](i Injector, name string) T {
 	return must1(InvokeNamed[T](i, name))
 }
 
+// InvokeNamedAs retrieves a named service whose registered type is assignable
+// to T. Unlike InvokeAs, it does not search for another matching name.
+// If the named service has an incompatible type, its provider is not called.
+func InvokeNamedAs[T any](i Injector, name string) (T, error) {
+	var result T
+	dest := reflect.ValueOf(&result).Elem()
+	instance, err := invokeAnyByNameAs(i, name, dest.Type())
+	if err != nil {
+		return result, err
+	}
+	if instance != nil {
+		dest.Set(reflect.ValueOf(instance))
+	}
+	return result, nil
+}
+
+// MustInvokeNamedAs is like InvokeNamedAs but panics on error.
+func MustInvokeNamedAs[T any](i Injector, name string) T {
+	return must1(InvokeNamedAs[T](i, name))
+}
+
 // InvokeStruct invokes services located in struct properties.
 // The struct fields must be tagged with `do:""` or `do:"name"`, where `name` is the service name in the DI container.
 // If the service is not found in the DI container, an error is returned.

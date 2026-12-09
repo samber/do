@@ -23,6 +23,10 @@ import (
 // This function is used internally by the DI container for service resolution and
 // supports virtual scopes for dependency tracking and circular dependency detection.
 func invokeAnyByName(i Injector, name string) (any, error) {
+	return invokeAnyByNameAs(i, name, nil)
+}
+
+func invokeAnyByNameAs(i Injector, name string, target reflect.Type) (any, error) {
 	var invokerChain []string
 
 	injector := getInjectorOrDefault(i)
@@ -43,13 +47,16 @@ func invokeAnyByName(i Injector, name string) (any, error) {
 		return nil, serviceNotFound(injector, ErrServiceNotFound, invokerChain)
 	}
 
-	if isVirtualScope {
-		vScope.addDependency(injector, name, serviceScope)
-	}
-
 	service, ok := serviceAny.(serviceWrapperAny)
 	if !ok {
 		return nil, serviceNotFound(injector, ErrServiceNotFound, invokerChain)
+	}
+	if target != nil && !typeCanCastToType(service.getReflectType(), target) {
+		return nil, serviceTypeMismatch(target.String(), service.getTypeName())
+	}
+
+	if isVirtualScope {
+		vScope.addDependency(injector, name, serviceScope)
 	}
 
 	injector.RootScope().opts.onBeforeInvocation(serviceScope, name)

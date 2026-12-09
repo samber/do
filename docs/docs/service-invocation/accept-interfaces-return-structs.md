@@ -21,12 +21,12 @@ Aliases must be Go interfaces. It can be declared explicitly on injection using 
 
 ## Implicit invocation (preferred) {#implicit-invocation-preferred}
 
-2 methods are available for implicit invocation:
+These methods are available for implicit invocation:
 
 - `do.InvokeAs`
 - `do.MustInvokeAs`
-
-Named invocation is not available for now. Feel free to open an issue to discuss your needs.
+- `do.InvokeNamedAs`
+- `do.MustInvokeNamedAs`
 
 Implicit aliasing is recommended for production.
 
@@ -59,7 +59,7 @@ metric.Inc()    // <- r.counter will be incremented
 
 :::info
 
-The first matching service in the scope tree is returned.
+Without a name, the first matching service in the scope tree is returned.
 
 :::
 
@@ -70,6 +70,21 @@ Invoking an implicit alias with a very simple interface signature might lead to 
 Eg: `fmt.Stringer` might match dozens of services in a container.
 
 :::
+
+### Select an implementation by name
+
+If several registered services implement the same interface, use
+`do.InvokeNamedAs[T](i, name)` to select the one named in configuration. It
+matches the name before checking the service type and does not fall back to
+another registration.
+
+```go
+do.ProvideNamedValue(i, "requests", &RequestPerSecond{})
+do.ProvideNamedValue(i, "errors", &RequestPerSecond{})
+
+metric := do.MustInvokeNamedAs[Metric](i, "errors")
+metric.Inc()
+```
 
 ### InvokeStruct and implicit aliasing {#invokestruct-and-implicit-aliasing}
 
