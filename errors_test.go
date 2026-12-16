@@ -29,6 +29,25 @@ func TestShutdownReport_ErrorFormatting(t *testing.T) {
 	is.Contains(msg, "sname > svc")
 }
 
+func TestShutdownReport_ErrorOrder(t *testing.T) {
+	t.Parallel()
+	report := ShutdownReport{Errors: map[ServiceDescription]error{
+		{ScopeName: "worker", Service: "queue"}: assert.AnError,
+		{ScopeName: "root", Service: "metrics"}: assert.AnError,
+		{ScopeName: "root", Service: "cache"}:   assert.AnError,
+		{ScopeName: "root", Service: "ignored"}: nil,
+	}}
+	want := "DI: shutdown errors:\n" +
+		"  - root > cache: " + assert.AnError.Error() + "\n" +
+		"  - root > metrics: " + assert.AnError.Error() + "\n" +
+		"  - worker > queue: " + assert.AnError.Error()
+	for i := 0; i < 32; i++ {
+		if got := report.Error(); got != want {
+			t.Fatalf("unexpected shutdown report:\n%s\nwant:\n%s", got, want)
+		}
+	}
+}
+
 func TestScope_Shutdown_ReportFields(t *testing.T) {
 	t.Parallel()
 	is := assert.New(t)

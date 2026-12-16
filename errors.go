@@ -3,6 +3,7 @@ package do
 import (
 	"errors"
 	"fmt"
+	"sort"
 	"strings"
 	"time"
 )
@@ -47,6 +48,7 @@ func (r ShutdownReport) Error() string {
 		return "DI: no shutdown errors"
 	}
 
+	sort.Strings(lines)
 	return "DI: shutdown errors:\n" + strings.Join(lines, "\n")
 }
 
