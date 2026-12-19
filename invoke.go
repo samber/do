@@ -195,6 +195,10 @@ func invokeByGenericType[T any](i Injector) (T, error) {
 
 	injector.RootScope().opts.Logf("DI: service %s invoked", serviceAliasName)
 
+	if instance == nil {
+		return empty[T](), nil
+	}
+
 	return instance.(T), nil //nolint:errcheck,forcetypeassert
 }
 
