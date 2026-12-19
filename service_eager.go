@@ -17,6 +17,9 @@ var (
 )
 
 type serviceEager[T any] struct {
+	shutdownMu     sync.Mutex
+	shutdownCalled bool
+
 	name     string
 	typeName string
 	instance T
@@ -111,6 +114,14 @@ func (s *serviceEager[T]) isShutdowner() bool {
 }
 
 func (s *serviceEager[T]) shutdown(ctx context.Context) error {
+	s.shutdownMu.Lock()
+	defer s.shutdownMu.Unlock()
+
+	if s.shutdownCalled {
+		return nil
+	}
+	s.shutdownCalled = true
+
 	switch instance := any(s.instance).(type) {
 	case ShutdownerWithContextAndError:
 		if ctx.Err() != nil {
@@ -143,6 +154,9 @@ func (s *serviceEager[T]) shutdown(ctx context.Context) error {
 
 func (s *serviceEager[T]) clone(newScope Injector) any {
 	return &serviceEager[T]{
+		shutdownMu:     sync.Mutex{},
+		shutdownCalled: false,
+
 		name:     s.name,
 		typeName: s.typeName,
 		instance: s.instance,
