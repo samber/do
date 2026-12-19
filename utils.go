@@ -21,6 +21,9 @@ func empty[T any]() (t T) {
 func deepEmpty[T any]() T {
 	var o T
 	t := reflect.TypeOf(o)
+	if t == nil {
+		return o
+	}
 
 	v := deepEmptyMakeValue(t) // reflect.Value with the desired shape
 	return v.Interface().(T)   //nolint:errcheck,forcetypeassert
