@@ -328,11 +328,18 @@ func (s *Scope) HealthCheckWithContext(ctx context.Context) map[string]error {
 func (s *Scope) asyncHealthCheckWithContext(ctx context.Context) map[string]<-chan error {
 	asyncResults := map[string]<-chan error{}
 
+	// Snapshot service names while holding the scope lock, then enqueue the
+	// checks after releasing it. queueServiceHealthcheck may block when the
+	// bounded health-check pool is full, and holding this read lock while it
+	// blocks prevents registrations and shutdown from acquiring the write lock.
+	serviceNames := []string{}
 	s.mu.RLock()
-	for name := range s.services {
+	serviceNames = keys(s.services)
+	s.mu.RUnlock()
+
+	for _, name := range serviceNames {
 		asyncResults[name] = s.rootScope.queueServiceHealthcheck(ctx, s, name)
 	}
-	s.mu.RUnlock()
 
 	// @TODO: We should not check the status of services that are not inherited (overridden in a child tree)
 	for _, ancestor := range s.Ancestors() {

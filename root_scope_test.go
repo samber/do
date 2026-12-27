@@ -2,11 +2,82 @@ package do
 
 import (
 	"context"
+	"sync"
 	"testing"
 	"time"
 
 	"github.com/stretchr/testify/assert"
 )
+
+type blockingHealthcheckerForPoolLockTest struct {
+	started chan struct{}
+	release chan struct{}
+}
+
+func (h *blockingHealthcheckerForPoolLockTest) HealthCheck() error {
+	select {
+	case <-h.started:
+	default:
+		close(h.started)
+	}
+	<-h.release
+	return nil
+}
+
+func TestHealthCheckPoolDoesNotHoldScopeLockWhileQueueing(t *testing.T) {
+	testWithTimeout(t, 5*time.Second)
+
+	i := NewWithOpts(&InjectorOpts{HealthCheckParallelism: 1})
+	defer i.Shutdown() //nolint:errcheck
+	hc := &blockingHealthcheckerForPoolLockTest{started: make(chan struct{}), release: make(chan struct{})}
+	ProvideValue(i, hc)
+	_, err := Invoke[*blockingHealthcheckerForPoolLockTest](i)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	const checks = 1001 // one more than the bounded pool queue capacity
+	var wg sync.WaitGroup
+	wg.Add(checks + 1)
+	go func() {
+		defer wg.Done()
+		_ = i.HealthCheck()
+	}()
+	select {
+	case <-hc.started:
+	case <-time.After(time.Second):
+		t.Fatal("health check did not start")
+	}
+	for n := 0; n < checks; n++ {
+		go func() {
+			defer wg.Done()
+			_ = i.HealthCheck()
+		}()
+	}
+	// Wait until the bounded queue is full while the worker is blocked.
+	deadline := time.Now().Add(time.Second)
+	for len(i.healthCheckPool.jobs) < cap(i.healthCheckPool.jobs) && time.Now().Before(deadline) {
+		time.Sleep(time.Millisecond)
+	}
+	if len(i.healthCheckPool.jobs) != cap(i.healthCheckPool.jobs) {
+		t.Fatal("health check queue did not fill")
+	}
+
+	registered := make(chan struct{})
+	go func() {
+		ProvideValue(i, "registration-must-not-wait-for-health-queue")
+		close(registered)
+	}()
+
+	select {
+	case <-registered:
+	case <-time.After(100 * time.Millisecond):
+		t.Fatal("service registration blocked while health checks were queued")
+	}
+
+	close(hc.release)
+	wg.Wait()
+}
 
 func TestNew(t *testing.T) {
 	t.Parallel()
