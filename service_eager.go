@@ -120,7 +120,6 @@ func (s *serviceEager[T]) shutdown(ctx context.Context) error {
 	if s.shutdownCalled {
 		return nil
 	}
-	s.shutdownCalled = true
 
 	switch instance := any(s.instance).(type) {
 	case ShutdownerWithContextAndError:
@@ -128,24 +127,28 @@ func (s *serviceEager[T]) shutdown(ctx context.Context) error {
 			return ctx.Err()
 		}
 
+		s.shutdownCalled = true
 		return instance.Shutdown(ctx)
 	case ShutdownerWithError:
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}
 
+		s.shutdownCalled = true
 		return instance.Shutdown()
 	case ShutdownerWithContext:
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}
 
+		s.shutdownCalled = true
 		instance.Shutdown(ctx)
 	case Shutdowner:
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}
 
+		s.shutdownCalled = true
 		instance.Shutdown()
 	}
 
