@@ -1,7 +1,9 @@
 package do
 
 import (
+	"context"
 	"reflect"
+	"sync"
 	"testing"
 	"time"
 
@@ -127,6 +129,46 @@ func TestInferServiceInfo(t *testing.T) {
 	info5, ok5 := inferServiceInfo(i, "non-existent")
 	is.False(ok5)
 	is.Equal(serviceInfo{}, info5)
+}
+
+func TestServiceLazyGetBuildTimeConcurrent(t *testing.T) {
+	s := newServiceLazy("int", func(Injector) (int, error) {
+		return 1, nil
+	})
+
+	const iterations = 10000
+	var wg sync.WaitGroup
+	wg.Add(2)
+
+	go func() {
+		defer wg.Done()
+
+		for i := 0; i < iterations; i++ {
+			if _, err := s.getInstance(nil); err != nil {
+				t.Errorf("getInstance returned an error: %v", err)
+				return
+			}
+
+			if err := s.shutdown(context.Background()); err != nil {
+				t.Errorf("shutdown returned an error: %v", err)
+				return
+			}
+		}
+	}()
+
+	go func() {
+		defer wg.Done()
+
+		for i := 0; i < iterations; i++ {
+			buildTime, built := s.getBuildTime()
+			if built && buildTime < 0 {
+				t.Errorf("build time must not be negative: %s", buildTime)
+				return
+			}
+		}
+	}()
+
+	wg.Wait()
 }
 
 func TestDoServiceCanCastToGeneric(t *testing.T) {

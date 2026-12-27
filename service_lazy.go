@@ -239,5 +239,8 @@ func (s *serviceLazy[T]) source() (stacktrace.Frame, []stacktrace.Frame) {
 }
 
 func (s *serviceLazy[T]) getBuildTime() (time.Duration, bool) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+
 	return s.buildTime, s.built
 }
