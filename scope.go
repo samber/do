@@ -332,9 +332,8 @@ func (s *Scope) asyncHealthCheckWithContext(ctx context.Context) map[string]<-ch
 	// checks after releasing it. queueServiceHealthcheck may block when the
 	// bounded health-check pool is full, and holding this read lock while it
 	// blocks prevents registrations and shutdown from acquiring the write lock.
-	serviceNames := []string{}
 	s.mu.RLock()
-	serviceNames = keys(s.services)
+	serviceNames := keys(s.services)
 	s.mu.RUnlock()
 
 	for _, name := range serviceNames {

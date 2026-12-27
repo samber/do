@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"os/signal"
+	"sync"
 	"syscall"
 )
 
@@ -121,10 +122,13 @@ var _ Injector = (*RootScope)(nil)
 //   - Shutdown orchestration
 //   - Dependency graph management
 type RootScope struct {
-	self            *Scope          // The root scope instance
-	opts            *InjectorOpts   // Configuration options
-	dag             *DAG            // Dependency graph for service relationships
-	healthCheckPool *jobPool[error] // Pool for parallel health check operations
+	self *Scope        // The root scope instance
+	opts *InjectorOpts // Configuration options
+	dag  *DAG          // Dependency graph for service relationships
+
+	healthCheckMu         sync.Mutex
+	healthCheckSubmitters int
+	healthCheckPool       *jobPool[error] // Pool for parallel health check operations
 }
 
 // Pass-through methods that delegate to the underlying scope
@@ -175,9 +179,15 @@ func (s *RootScope) Shutdown() *ShutdownReport { return s.ShutdownWithContext(co
 // This method ensures proper cleanup of the health check pool and all registered services.
 func (s *RootScope) ShutdownWithContext(ctx context.Context) *ShutdownReport {
 	defer func() {
-		if s.healthCheckPool != nil {
-			s.healthCheckPool.stop()
-			s.healthCheckPool = nil
+		s.healthCheckMu.Lock()
+		defer s.healthCheckMu.Unlock()
+
+		// Detach the pool immediately. If a send is blocked, the last
+		// submitter closes the queue so shutdown need not wait for a worker.
+		pool := s.healthCheckPool
+		s.healthCheckPool = nil
+		if pool != nil && s.healthCheckSubmitters == 0 {
+			pool.stop()
 		}
 	}()
 
@@ -217,8 +227,14 @@ func (s *RootScope) queueServiceHealthcheck(ctx context.Context, scope *Scope, s
 		ctx, cancel = context.WithTimeout(ctx, s.opts.HealthCheckTimeout)
 	}
 
-	// when no pooling policy has been defined
-	if s.opts.HealthCheckParallelism == 0 || s.healthCheckPool == nil {
+	s.healthCheckMu.Lock()
+	pool := s.healthCheckPool
+	if pool != nil {
+		s.healthCheckSubmitters++
+	}
+	s.healthCheckMu.Unlock()
+
+	if pool == nil {
 		err := make(chan error, 1) // a single message will be sent (nil or error)
 
 		go func() {
@@ -241,8 +257,16 @@ func (s *RootScope) queueServiceHealthcheck(ctx context.Context, scope *Scope, s
 		return err
 	}
 
-	// delegate execution to the healthcheck pool
-	return s.healthCheckPool.rpc(func() error {
+	// Never hold a lock while sending to the bounded queue.
+	defer func() {
+		s.healthCheckMu.Lock()
+		defer s.healthCheckMu.Unlock()
+		s.healthCheckSubmitters--
+		if s.healthCheckSubmitters == 0 && s.healthCheckPool == nil {
+			pool.stop()
+		}
+	}()
+	return pool.rpc(func() error {
 		defer cancel()
 		return scope.serviceHealthCheck(ctx, serviceName)
 	})

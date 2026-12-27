@@ -54,13 +54,15 @@ func TestHealthCheckPoolDoesNotHoldScopeLockWhileQueueing(t *testing.T) {
 			_ = i.HealthCheck()
 		}()
 	}
-	// Wait until the bounded queue is full while the worker is blocked.
-	deadline := time.Now().Add(time.Second)
-	for len(i.healthCheckPool.jobs) < cap(i.healthCheckPool.jobs) && time.Now().Before(deadline) {
-		time.Sleep(time.Millisecond)
-	}
-	if len(i.healthCheckPool.jobs) != cap(i.healthCheckPool.jobs) {
-		t.Fatal("health check queue did not fill")
+	// Wait for the extra sender to enter the full queue before stopping it.
+	if !assert.Eventually(t, func() bool {
+		i.healthCheckMu.Lock()
+		defer i.healthCheckMu.Unlock()
+		return len(i.healthCheckPool.jobs) == cap(i.healthCheckPool.jobs) && i.healthCheckSubmitters > 0
+	}, time.Second, time.Millisecond) {
+		close(hc.release)
+		wg.Wait()
+		return
 	}
 
 	registered := make(chan struct{})
@@ -75,6 +77,7 @@ func TestHealthCheckPoolDoesNotHoldScopeLockWhileQueueing(t *testing.T) {
 		t.Fatal("service registration blocked while health checks were queued")
 	}
 
+	i.Shutdown()
 	close(hc.release)
 	wg.Wait()
 }
