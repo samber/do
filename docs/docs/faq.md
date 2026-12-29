@@ -66,7 +66,7 @@ import Head from '@docusaurus/Head';
           name: 'How do I gracefully shut down services?',
           acceptedAnswer: {
             '@type': 'Answer',
-            text: 'Call injector.Shutdown() or injector.ShutdownOnSignals(syscall.SIGTERM, os.Interrupt) on the root scope. Every service implementing the Shutdowner interface is stopped in reverse invocation order, and child scopes shut down recursively.',
+            text: 'Call injector.Shutdown() or injector.ShutdownOnSignals(syscall.SIGTERM, os.Interrupt) on the root scope. Child scopes shut down first. Within a scope, services stop before their dependencies. Independent services can stop in parallel.',
           },
         },
         {
@@ -112,7 +112,7 @@ Yes. `samber/do` v2 ships built-in health checks, dependency-aware parallel shut
 
 ## How do I gracefully shut down services? {#how-do-i-gracefully-shut-down-services}
 
-Call `injector.Shutdown()` or `injector.ShutdownOnSignals(syscall.SIGTERM, os.Interrupt)` on the root scope. Every service implementing the [`Shutdowner` interface](./service-lifecycle/shutdowner.md) is stopped in reverse invocation order, and child scopes shut down recursively.
+Call [`injector.Shutdown()`](./service-lifecycle/shutdowner.md) or `injector.ShutdownOnSignals(syscall.SIGTERM, os.Interrupt)` on the root scope. Child scopes shut down first. Within a scope, services stop before their dependencies. Independent services can stop in parallel.
 
 ## What is a scope in samber/do? {#what-is-a-scope-in-samberdo}
 
