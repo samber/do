@@ -106,7 +106,7 @@ A mechanism for monitoring the health and status of services in a DI container. 
 
 ## Graceful Shutdown {#graceful-shutdown}
 
-A shutdown mechanism that allows services to clean up resources and complete ongoing operations before the application terminates. Services can implement shutdown interfaces (`do.Shutdowner`, `do.ShutdownerWithError`, `do.ShutdownerWithContext`, or `do.ShutdownerWithContextAndError`) to define cleanup behavior. The framework ensures shutdown occurs in reverse initialization order.
+A shutdown mechanism that allows services to clean up resources and complete ongoing operations before the application terminates. Services can implement shutdown interfaces (`do.Shutdowner`, `do.ShutdownerWithError`, `do.ShutdownerWithContext`, or `do.ShutdownerWithContextAndError`) to define cleanup behavior. During [scope shutdown](./service-lifecycle/shutdowner.md), each service stops before its dependencies.
 
 ## Service Alias {#service-alias}
 

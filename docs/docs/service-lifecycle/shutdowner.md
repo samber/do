@@ -8,9 +8,9 @@ sidebar_position: 2
 
 If your service maintains state such as a connection pool, a buffer, etc., you might want to close or flush it gracefully when the application exits.
 
-When the `do.Shutdown[type]()` or the `injector.Shutdown()` function is called, the framework triggers the `Shutdown` method of each service implementing the `do.Shutdowner` interface, in reverse invocation order.
+Calling `injector.Shutdown()` shuts down child scopes first. Within each scope, services shut down before their dependencies. Services that are independent of one another can shut down in parallel.
 
-🛑 Services can be shut down properly, in reverse initialization order. Requesting a shutdown on a scope also shuts down its children recursively.
+Use `do.Shutdown[T](injector)` or `do.ShutdownNamed(injector, name)` to stop a single service.
 
 ## Trigger shutdown {#trigger-shutdown}
 
@@ -72,27 +72,54 @@ type ShutdownerWithContextAndError interface {
 
 ### Example {#example}
 
+The worker writes a final message when it stops. Its logger must stay open until then so it can flush the message to standard output.
+
 ```go
-// Ensure at compile-time MyService implements do.ShutdownerWithContextAndError
-var _ do.ShutdownerWithContextAndError = (*MyService)(nil)
+package main
 
-type MyService struct {}
+import (
+	"bufio"
+	"context"
+	"log"
+	"os"
+	"time"
 
-func (*MyService) Shutdown(context.Context) error {
-    // ...
-    return nil
+	"github.com/samber/do/v2"
+)
+
+type Logger struct{ *bufio.Writer }
+
+func (l *Logger) Shutdown() error { return l.Flush() }
+
+type Worker struct{ logger *Logger }
+
+func (w *Worker) Shutdown(context.Context) error {
+	_, err := w.logger.WriteString("worker stopped\n")
+	return err
 }
 
-i := do.New()
+func main() {
+	root := do.New()
+	do.ProvideValue(root, &Logger{bufio.NewWriter(os.Stdout)})
+	do.Provide(root, func(i do.Injector) (*Worker, error) {
+		logger, err := do.Invoke[*Logger](i)
+		if err != nil {
+			return nil, err
+		}
+		return &Worker{logger: logger}, nil
+	})
+	do.MustInvoke[*Worker](root)
 
-Provide(i, ...)
-Invoke(i, ...)
-
-ctx := context.WithTimeout(10 * time.Second)
-errors := i.ShutdownWithContext(ctx)
-if err != nil {
-	log.Println("shutdown error:", err)
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	if report := root.ShutdownWithContext(ctx); !report.Succeed {
+		log.Print(report)
+	}
 }
 ```
 
-**Play: https://go.dev/play/p/nkiBBYow2d5**
+The call to `do.Invoke[*Logger](i)` uses the injector passed to the provider. This records the dependency from `Worker` to `Logger`. Calling `do.Invoke[*Logger](root)` inside the provider would still find the logger, but the two services could shut down concurrently.
+
+To check which dependencies were recorded, inspect the [dependency tree](../troubleshooting/service-dependencies.md) with `do.ExplainService[*Worker](root)` before shutdown.
+
+For a database example, see the [Go Playground](https://go.dev/play/p/nkiBBYow2d5).
